@@ -107,8 +107,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26-intel, macos-26]
-    runs-on: ${{ matrix.runner }}
+        include:
+          - variant: universal        # Apple Silicon + Intel Macs
+            archs: arm64 x86_64
+          - variant: arm64            # Apple Silicon Macs only
+            archs: arm64
+    # Any Mac runner can build either variant; Intel runners are easier to get.
+    runs-on: macos-26-intel
     timeout-minutes: 90
     env:
       SCHEME: KeePassium Pro
@@ -150,6 +155,8 @@ jobs:
             DEVELOPMENT_TEAM="" \
             PROVISIONING_PROFILE_SPECIFIER="" \
             CODE_SIGN_ENTITLEMENTS="$RUNNER_TEMP/adhoc.entitlements" \
+            ARCHS="${{ matrix.archs }}" \
+            ONLY_ACTIVE_ARCH=NO \
             > build-mac.log 2>&1
           STATUS=$?
           grep -E "error:|\*\* BUILD" build-mac.log | head -100
@@ -163,17 +170,17 @@ jobs:
           test -n "$APP"
           codesign -dv "$APP" 2>&1 | head -5
           codesign --verify --deep --strict "$APP" && echo "signature ok"
-          lipo -archs "$APP/Contents/MacOS/"* || true
+          echo "Architectures: $(lipo -archs "$APP/Contents/MacOS/$(basename "$APP" .app)")"
           VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Contents/Info.plist")
           mkdir -p out
-          ditto -c -k --keepParent "$APP" "out/KeePassium-Pro-${VERSION}-macOS-adhoc.zip"
-          echo "MAC_NAME=KeePassium-Pro-${VERSION}-macOS-adhoc" >> "$GITHUB_ENV"
+          ditto -c -k --keepParent "$APP" "out/KeePassium-Pro-${VERSION}-macOS-${{ matrix.variant }}.zip"
+          echo "MAC_NAME=KeePassium-Pro-${VERSION}-macOS-${{ matrix.variant }}" >> "$GITHUB_ENV"
           ls -lh out
 
       - name: Upload Mac app
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.MAC_NAME }}-${{ matrix.runner }}
+          name: ${{ env.MAC_NAME }}
           path: out/*.zip
           if-no-files-found: error
 
@@ -181,6 +188,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: build-log-mac-${{ matrix.runner }}
+          name: build-log-mac-${{ matrix.variant }}
           path: build-mac.log
           if-no-files-found: ignore
