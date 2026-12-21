@@ -1,0 +1,174 @@
+name: Build KeePassium Pro
+
+# Builds the "KeePassium Pro" target, the upstream prepaid edition
+# (PREPAID_VERSION), in which all premium features are unlocked natively.
+# The result is an UNSIGNED .ipa: re-sign it with your own Apple ID
+# (e.g. Sideloadly / AltStore) to install it on a device.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'claude/**'
+    paths:
+      - '.github/workflows/build-pro-ipa.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      XCODE_APP: /Applications/Xcode_27.2.app
+      SCHEME: KeePassium Pro
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+
+      - name: Resolve Swift packages
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -workspace KeePassium.xcworkspace \
+            -scheme "$SCHEME"
+          xcodebuild -list -workspace KeePassium.xcworkspace
+
+      - name: Build (unsigned)
+        run: |
+          set +e
+          xcodebuild build \
+            -workspace KeePassium.xcworkspace \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            -skipMacroValidation \
+            -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            > build.log 2>&1
+          STATUS=$?
+          grep -E "error:|\*\* BUILD" build.log | head -100
+          tail -n 40 build.log
+          exit $STATUS
+
+      - name: Package IPA
+        run: |
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n1)
+          echo "App bundle: $APP"
+          test -n "$APP"
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Info.plist")
+          BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$APP/Info.plist")
+          echo "Version $VERSION ($BUILD)"
+          ls "$APP/PlugIns" || true
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          (cd out && zip -qry "KeePassium-Pro-${VERSION}-unsigned.ipa" Payload)
+          echo "IPA_NAME=KeePassium-Pro-${VERSION}-unsigned" >> "$GITHUB_ENV"
+          ls -lh out/*.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.IPA_NAME }}
+          path: out/*.ipa
+          if-no-files-found: error
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
+
+  build-mac:
+    # Best-effort Mac (Catalyst) build, ad-hoc signed so it can launch on
+    # Apple Silicon without an Apple developer account. Entitlements that
+    # need an Apple-issued provisioning profile (iCloud, keychain sharing,
+    # AutoFill provider, app sandbox) are dropped, so iCloud Drive integration
+    # and system-wide AutoFill will not work in this build.
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      XCODE_APP: /Applications/Xcode_27.2.app
+      SCHEME: KeePassium Pro
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+
+      - name: Minimal entitlements
+        run: |
+          cat > "$RUNNER_TEMP/adhoc.entitlements" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+          </dict>
+          </plist>
+          PLIST
+
+      - name: Build (ad-hoc signed)
+        run: |
+          set +e
+          xcodebuild build \
+            -workspace KeePassium.xcworkspace \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -destination 'generic/platform=macOS,variant=Mac Catalyst' \
+            -derivedDataPath build \
+            -skipMacroValidation \
+            -skipPackagePluginValidation \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="-" \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            CODE_SIGN_ENTITLEMENTS="$RUNNER_TEMP/adhoc.entitlements" \
+            "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]=$RUNNER_TEMP/adhoc.entitlements" \
+            > build-mac.log 2>&1
+          STATUS=$?
+          grep -E "error:|\*\* BUILD" build-mac.log | head -100
+          tail -n 40 build-mac.log
+          exit $STATUS
+
+      - name: Package app
+        run: |
+          APP=$(find build/Build/Products/Release-maccatalyst -maxdepth 1 -name "*.app" | head -n1)
+          echo "App bundle: $APP"
+          test -n "$APP"
+          codesign -dv "$APP" 2>&1 | head -5
+          codesign --verify --deep --strict "$APP" && echo "signature ok"
+          lipo -archs "$APP/Contents/MacOS/"* || true
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Contents/Info.plist")
+          mkdir -p out
+          ditto -c -k --keepParent "$APP" "out/KeePassium-Pro-${VERSION}-macOS-adhoc.zip"
+          echo "MAC_NAME=KeePassium-Pro-${VERSION}-macOS-adhoc" >> "$GITHUB_ENV"
+          ls -lh out
+
+      - name: Upload Mac app
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.MAC_NAME }}
+          path: out/*.zip
+          if-no-files-found: error
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-mac
+          path: build-mac.log
+          if-no-files-found: ignore
