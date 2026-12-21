@@ -154,8 +154,10 @@ COMMON=(
 case "$ACTION" in
 mac)
     say "Building the Mac app (first build takes 5-15 minutes)"
+    # Build only for this Mac's own chip (arm64 on Apple Silicon): faster.
     xcodebuild build "${COMMON[@]}" \
         -destination 'generic/platform=macOS,variant=Mac Catalyst' \
+        ARCHS="$(uname -m)" \
         > "$ROOT/build-mac.log" 2>&1 || {
             grep -E "error:" "$ROOT/build-mac.log" | head -20
             fail "Build failed. Full log: $ROOT/build-mac.log"
