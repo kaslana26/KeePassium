@@ -18,6 +18,8 @@ permissions:
 
 jobs:
   build:
+    # iOS build: on demand only (Actions tab > Run workflow).
+    if: github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -105,7 +107,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26]
+        runner: [macos-26-intel, macos-26]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
