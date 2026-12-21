@@ -173,16 +173,17 @@ ios)
     say "Looking for a connected iPhone/iPad"
     DEVICES_JSON="$(mktemp)"
     xcrun devicectl list devices --json-output "$DEVICES_JSON" >/dev/null 2>&1 || true
-    DEVICE_ID="$(python3 -c '
+    read -r DEVICE_ID DEVICE_UDID <<<"$(python3 -c '
 import json,sys
 d=json.load(open(sys.argv[1])).get("result",{}).get("devices",[])
 d=[x for x in d if x.get("hardwareProperties",{}).get("platform")=="iOS"]
-print(d[0]["identifier"] if d else "")' "$DEVICES_JSON" 2>/dev/null || true)"
+print(d[0]["identifier"], d[0]["hardwareProperties"].get("udid","") if d else "")' "$DEVICES_JSON" 2>/dev/null || true)"
     rm -f "$DEVICES_JSON"
     [ -n "$DEVICE_ID" ] || fail "No iPhone/iPad found. Connect it with a cable, unlock it, tap 'Trust', and turn on Developer Mode (Settings > Privacy & Security)."
     say "Building for iPhone/iPad (first build takes 5-15 minutes)"
+    if [ -n "${DEVICE_UDID:-}" ]; then DEST_SPEC="id=$DEVICE_UDID"; else DEST_SPEC="generic/platform=iOS"; fi
     xcodebuild build "${COMMON[@]}" \
-        -destination 'generic/platform=iOS' \
+        -destination "$DEST_SPEC" \
         > "$ROOT/build-ios.log" 2>&1 || {
             grep -E "error:" "$ROOT/build-ios.log" | head -20
             fail "Build failed. Full log: $ROOT/build-ios.log"
