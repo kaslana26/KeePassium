@@ -150,7 +150,6 @@ jobs:
             DEVELOPMENT_TEAM="" \
             PROVISIONING_PROFILE_SPECIFIER="" \
             CODE_SIGN_ENTITLEMENTS="$RUNNER_TEMP/adhoc.entitlements" \
-            "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]=$RUNNER_TEMP/adhoc.entitlements" \
             > build-mac.log 2>&1
           STATUS=$?
           grep -E "error:|\*\* BUILD" build-mac.log | head -100
