@@ -19,6 +19,7 @@
 #   scripts/personal-build.sh ios            build and install on a connected iPhone/iPad
 #   scripts/personal-build.sh prepare        only apply the changes, then use Xcode yourself
 #   scripts/personal-build.sh update         get the newest KeePassium source (then build again)
+#   add --universal to make the Mac app run on both Apple Silicon and Intel Macs
 #   add --paid if your Apple ID is in the paid Apple Developer Program
 #   (keeps system-wide AutoFill).
 #   Set TEAM_ID=XXXXXXXXXX to pick a team yourself.
@@ -27,8 +28,10 @@ set -euo pipefail
 
 ACTION="${1:-mac}"
 PAID=0
+MAC_ARCHS="$(uname -m)"
 for arg in "$@"; do
     [ "$arg" = "--paid" ] && PAID=1
+    [ "$arg" = "--universal" ] && MAC_ARCHS="arm64 x86_64"
 done
 
 cd "$(dirname "$0")/.."
@@ -154,10 +157,11 @@ COMMON=(
 case "$ACTION" in
 mac)
     say "Building the Mac app (first build takes 5-15 minutes)"
-    # Build only for this Mac's own chip (arm64 on Apple Silicon): faster.
+    # By default only for this Mac's own chip (faster); --universal adds Intel too.
+    echo "Architectures: $MAC_ARCHS"
     xcodebuild build "${COMMON[@]}" \
         -destination 'generic/platform=macOS,variant=Mac Catalyst' \
-        ARCHS="$(uname -m)" \
+        ARCHS="$MAC_ARCHS" \
         > "$ROOT/build-mac.log" 2>&1 || {
             grep -E "error:" "$ROOT/build-mac.log" | head -20
             fail "Build failed. Full log: $ROOT/build-mac.log"
