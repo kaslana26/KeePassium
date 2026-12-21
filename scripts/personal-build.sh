@@ -59,8 +59,8 @@ Install Xcode from the App Store, open it once, then run:
 esac
 xcodebuild -version | head -1
 XCODE_MAJOR="$(xcodebuild -version | head -1 | sed -E 's/Xcode ([0-9]+).*/\1/')"
-if [ "$XCODE_MAJOR" -lt 27 ]; then
-    fail "This version of KeePassium needs Xcode 27 or newer. Update Xcode in the App Store."
+if [ "$XCODE_MAJOR" -lt 26 ]; then
+    fail "This version of KeePassium needs Xcode 26 or newer. Update Xcode in the App Store."
 fi
 
 # --- 2. Find your signing team --------------------------------------------------
