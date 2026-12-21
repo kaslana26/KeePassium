@@ -18,10 +18,13 @@ permissions:
 
 jobs:
   build:
-    runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [xcode-27, macos-26]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
-      XCODE_APP: /Applications/Xcode_27.2.app
       SCHEME: KeePassium Pro
     steps:
       - uses: actions/checkout@v4
@@ -29,6 +32,8 @@ jobs:
       - name: Select Xcode
         run: |
           ls -d /Applications/Xcode*.app
+          XCODE_APP=$(ls -d /Applications/Xcode_[0-9]*.app | grep -viE "beta|release_candidate" | sort -V | tail -n1)
+          echo "Using $XCODE_APP"
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           xcodebuild -version
 
@@ -79,7 +84,7 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.IPA_NAME }}
+          name: ${{ env.IPA_NAME }}-${{ matrix.runner }}
           path: out/*.ipa
           if-no-files-found: error
 
@@ -87,7 +92,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: build-log
+          name: build-log-ios-${{ matrix.runner }}
           path: build.log
           if-no-files-found: ignore
 
@@ -97,16 +102,22 @@ jobs:
     # need an Apple-issued provisioning profile (iCloud, keychain sharing,
     # AutoFill provider, app sandbox) are dropped, so iCloud Drive integration
     # and system-wide AutoFill will not work in this build.
-    runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [xcode-27, macos-26]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
-      XCODE_APP: /Applications/Xcode_27.2.app
       SCHEME: KeePassium Pro
     steps:
       - uses: actions/checkout@v4
 
       - name: Select Xcode
         run: |
+          ls -d /Applications/Xcode*.app
+          XCODE_APP=$(ls -d /Applications/Xcode_[0-9]*.app | grep -viE "beta|release_candidate" | sort -V | tail -n1)
+          echo "Using $XCODE_APP"
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           xcodebuild -version
 
@@ -161,7 +172,7 @@ jobs:
       - name: Upload Mac app
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.MAC_NAME }}
+          name: ${{ env.MAC_NAME }}-${{ matrix.runner }}
           path: out/*.zip
           if-no-files-found: error
 
@@ -169,6 +180,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: build-log-mac
+          name: build-log-mac-${{ matrix.runner }}
           path: build-mac.log
           if-no-files-found: ignore
