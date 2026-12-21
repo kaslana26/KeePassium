@@ -18,6 +18,7 @@
 #   scripts/personal-build.sh mac            build and install the Mac app
 #   scripts/personal-build.sh ios            build and install on a connected iPhone/iPad
 #   scripts/personal-build.sh prepare        only apply the changes, then use Xcode yourself
+#   scripts/personal-build.sh update         get the newest KeePassium source (then build again)
 #   add --paid if your Apple ID is in the paid Apple Developer Program
 #   (keeps system-wide AutoFill).
 #   Set TEAM_ID=XXXXXXXXXX to pick a team yourself.
@@ -35,6 +36,17 @@ ROOT="$(pwd)"
 
 say()  { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 fail() { printf '\n\033[1;31mERROR: %s\033[0m\n' "$*" >&2; exit 1; }
+
+if [ "$ACTION" = "update" ]; then
+    say "Getting the latest KeePassium source from the official repository"
+    # Undo this script's local changes first (they are re-applied by the next build).
+    git checkout -- .
+    git fetch https://github.com/keepassium/KeePassium.git master
+    git -c user.name="Personal build" -c user.email="personal-build@localhost" \
+        merge --no-edit FETCH_HEAD
+    say "Up to date. Now run:  scripts/personal-build.sh mac   (or ios)"
+    exit 0
+fi
 
 # --- 1. Check the tools ------------------------------------------------------
 say "Checking Xcode"
@@ -182,6 +194,6 @@ print(d[0]["identifier"] if d else "")' "$DEVICES_JSON" 2>/dev/null || true)"
     say "Installed. On the device, trust your Apple ID once: Settings > General > VPN & Device Management."
     ;;
 *)
-    fail "Unknown action '$ACTION'. Use: mac, ios or prepare."
+    fail "Unknown action '$ACTION'. Use: mac, ios, prepare or update."
     ;;
 esac
